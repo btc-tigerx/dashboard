@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BTC 实时仪表盘</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #0a0f1e;
+  --card: #111827;
+  --card2: #0d1526;
+  --border: #1e2d45;
+  --text: #c9d6e8;
+  --muted: #6b7e9c;
+  --orange: #f5a623;
+  --green: #3dd68c;
+  --red: #f04438;
+  --blue: #4da6ff;
+  --purple: #a78bfa;
+  --yellow: #fbbf24;
+  --gold: #ffd700;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  min-height: 100vh;
+  padding: 14px 16px 40px;
+  font-size: 14px;
+}
+/* ---- TOP BAR ---- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.btc-title { font-size: 0.75em; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+.btc-price-big { font-size: 2.4em; font-weight: 800; color: var(--orange); line-height: 1.1; }
+.price-change { font-size: 1em; font-weight: 600; margin-left: 10px; }
+.pos { color: var(--green); }
+.neg { color: var(--red); }
+.last-update { font-size: 0.75em; color: var(--muted); text-align: right; line-height: 1.6; }
+.pulse-dot {
+  display: inline-block; width: 7px; height: 7px;
+  background: var(--green); border-radius: 50%;
+  margin-right: 5px;
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+/* ---- GRID ---- */
+.grid { display: grid; gap: 12px; margin-bottom: 12px; }
+.g4 { grid-template-columns: repeat(4,1fr); }
+.g3 { grid-template-columns: repeat(3,1fr); }
+.g2 { grid-template-columns: repeat(2,1fr); }
+.g1 { grid-template-columns: 1fr; }
+
+/* ---- CARD ---- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.card:hover { border-color: #2a4a6e; }
+.card::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--border), transparent);
+}
+.clabel {
+  font-size: 0.7em;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 8px;
+  font-weight: 500;
+}
+.cval {
+  font-size: 1.9em;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--orange);
+}
+.csub { font-size: 0.78em; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+.chint {
+  font-size: 0.73em;
+  margin-top: 8px;
+  padding: 5px 8px;
+  background: rgba(0,0,0,0.3);
+  border-radius: 6px;
+  border-left: 3px solid var(--green);
+  line-height: 1.4;
+}
+
+/* ---- FEAR & GREED GAUGE ---- */
+.gauge-wrap { display: flex; flex-direction: column; align-items: center; padding: 4px 0; }
+.gauge-svg { width: 180px; height: 100px; }
+.gauge-num { font-size: 2.8em; font-weight: 800; margin-top: -4px; }
+.gauge-lbl { font-size: 0.95em; font-weight: 600; margin-top: 3px; }
+
+/* ---- RSI BAR ---- */
+.rsi-wrap { display: flex; align-items: center; gap: 18px; }
+.rsi-num-big { font-size: 2.8em; font-weight: 800; min-width: 90px; }
+.rsi-bar-area { flex: 1; }
+.rsi-labels { display: flex; justify-content: space-between; font-size: 0.68em; color: var(--muted); margin-bottom: 6px; }
+.rsi-track {
+  position: relative; height: 28px;
+  background: linear-gradient(90deg, #3dd68c 0%, #22c55e 25%, #fbbf24 45%, #f97316 70%, #f04438 100%);
+  border-radius: 14px;
+  overflow: visible;
+}
+.rsi-zones {
+  position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+  border-radius: 14px;
+  background: repeating-linear-gradient(90deg, transparent, transparent calc(30% - 1px), rgba(0,0,0,0.3) calc(30%), transparent calc(30% + 1px)),
+              repeating-linear-gradient(90deg, transparent, transparent calc(50% - 1px), rgba(0,0,0,0.3) calc(50%), transparent calc(50% + 1px)),
+              repeating-linear-gradient(90deg, transparent, transparent calc(70% - 1px), rgba(0,0,0,0.3) calc(70%), transparent calc(70% + 1px));
+}
+.rsi-needle {
+  position: absolute;
+  width: 16px; height: 16px;
+  background: white;
+  border: 3px solid #0a0f1e;
+  border-radius: 50%;
+  top: 50%; transform: translate(-50%, -50%);
+  box-shadow: 0 0 12px rgba(255,255,255,0.9);
+  transition: left 0.8s ease;
+  z-index: 10;
+}
+.rsi-tag {
+  font-size: 0.7em; color: var(--muted);
+  display: flex; justify-content: space-between; margin-top: 5px;
+}
+
+/* ---- FIB TABLE ---- */
+.fib-container { overflow-x: auto; margin-top: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 0.85em; }
+th {
+  padding: 8px 12px;
+  text-align: left;
+  color: var(--muted);
+  border-bottom: 1px solid var(--border);
+  font-weight: 500;
+  font-size: 0.78em;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+td { padding: 8px 12px; border-bottom: 1px solid rgba(30,45,69,0.5); vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: rgba(255,255,255,0.025); }
+.fib-current-above {
+  background: rgba(61,214,140,0.06) !important;
+  border-left: 2px solid var(--green) !important;
+}
+.fib-current-below {
+  background: rgba(240,68,56,0.06) !important;
+  border-left: 2px solid var(--red) !important;
+}
+.fib-zone-highlight {
+  background: rgba(245,166,35,0.1) !important;
+  border-left: 2px solid var(--orange) !important;
+}
+.price-bar-cell { width: 100px; }
+.price-bar-bg { background: rgba(255,255,255,0.06); border-radius: 3px; height: 5px; width: 100%; }
+.price-bar-fill { height: 100%; border-radius: 3px; }
+.curr-price-row {
+  background: rgba(74,166,255,0.12) !important;
+  border-left: 3px solid var(--blue) !important;
+}
+
+/* ---- ATH / HALVING ---- */
+.ath-days-big { font-size: 2.2em; font-weight: 800; color: var(--purple); }
+
+/* ---- REFRESH PROGRESS ---- */
+.prog-bar {
+  position: fixed; bottom: 0; left: 0;
+  height: 3px; background: var(--orange);
+  transition: none; z-index: 999;
+}
+
+/* ---- SECTION TITLE ---- */
+.section-title {
+  font-size: 0.68em;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  padding: 4px 0 8px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 10px;
+}
+
+/* ---- LOADING SHIMMER ---- */
+.shimmer {
+  background: linear-gradient(90deg, var(--card) 25%, var(--card2) 50%, var(--card) 75%);
+  background-size: 400% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px; color: transparent;
+}
+@keyframes shimmer { 0% { background-position: 100% } 100% { background-position: -100% } }
+
+/* ---- RESPONSIVE ---- */
+@media (max-width: 900px) { .g4 { grid-template-columns: repeat(2,1fr); } }
+@media (max-width: 600px) {
+  .g4, .g3, .g2 { grid-template-columns: 1fr; }
+  .rsi-wrap { flex-direction: column; }
+  .rsi-num-big { min-width: unset; }
+}
+
+/* ---- TOOLTIP ---- */
+[data-tip] { cursor: help; }
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  background: #1a2640;
+  border: 1px solid var(--border);
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 0.75em;
+  color: var(--text);
+  white-space: nowrap;
+  z-index: 100;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.card { position: relative; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div>
+    <div class="btc-title">₿ Bitcoin 实时仪表盘</div>
+    <div>
+      <span class="btc-price-big" id="btc-price">$--,---</span>
+      <span class="price-change" id="btc-chg">--</span>
+    </div>
+  </div>
+  <div class="last-update" id="last-update">
+    <span class="pulse-dot"></span>正在连接...
+  </div>
+</div>
+
+<!-- ROW 1: 4 metric cards -->
+<div class="grid g4">
+  <div class="card">
+    <div class="clabel">⛏ 全网算力</div>
+    <div class="cval blue" id="hashrate">--</div>
+    <div class="csub" id="hashrate-sub">EH/s &nbsp;|&nbsp; 实时</div>
+  </div>
+  <div class="card">
+    <div class="clabel">⏳ 下次减半倒计时</div>
+    <div class="cval orange" id="halving-days">-- 天</div>
+    <div class="csub" id="halving-sub">区块 -- / 1,050,000</div>
+  </div>
+  <div class="card">
+    <div class="clabel">📊 ahr999 定投指数</div>
+    <div class="cval" id="ahr999-val">--</div>
+    <div class="csub" id="ahr999-sub">--</div>
+    <div class="chint" id="ahr999-hint" style="display:none"></div>
+  </div>
+  <div class="card">
+    <div class="clabel">🏆 ATH 未创新高天数</div>
+    <div class="ath-days-big" id="ath-days">-- 天</div>
+    <div class="csub" id="ath-sub">ATH: $-- | --</div>
+  </div>
+</div>
+
+<!-- ROW 2: Fear/Greed + 200WMA + MVRV -->
+<div class="grid g3">
+
+  <!-- Fear & Greed -->
+  <div class="card">
+    <div class="clabel">😱 恐惧 &amp; 贪婪指数</div>
+    <div class="gauge-wrap">
+      <svg class="gauge-svg" viewBox="0 0 200 105" overflow="visible">
+        <defs>
+          <linearGradient id="gGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#f04438"/>
+            <stop offset="20%"  stop-color="#f97316"/>
+            <stop offset="40%"  stop-color="#fbbf24"/>
+            <stop offset="65%"  stop-color="#86efac"/>
+            <stop offset="100%" stop-color="#3dd68c"/>
+          </linearGradient>
+          <linearGradient id="gTrack" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#f04438" stop-opacity="0.25"/>
+            <stop offset="100%" stop-color="#3dd68c" stop-opacity="0.25"/>
+          </linearGradient>
+        </defs>
+        <!-- BG track -->
+        <path d="M 15 95 A 85 85 0 0 1 185 95" fill="none" stroke="#1e2d45" stroke-width="20" stroke-linecap="round"/>
+        <!-- Color track -->
+        <path d="M 15 95 A 85 85 0 0 1 185 95" fill="none" stroke="url(#gGrad)" stroke-width="18" stroke-linecap="round" opacity="0.5"/>
+        <!-- Active fill - controlled by JS via stroke-dasharray -->
+        <path id="gauge-fill" d="M 15 95 A 85 85 0 0 1 185 95" fill="none" stroke="url(#gGrad)" stroke-width="18" stroke-linecap="round"
+              stroke-dasharray="0 267" style="transition: stroke-dasharray 1s ease;"/>
+        <!-- Needle -->
+        <g id="g-needle" transform="rotate(-90, 100, 95)">
+          <line x1="100" y1="95" x2="100" y2="18" stroke="white" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
+          <circle cx="100" cy="95" r="5" fill="white" opacity="0.9"/>
+        </g>
+        <!-- Labels -->
+        <text x="10"  y="105" fill="#f04438"   font-size="9" font-family="sans-serif" opacity="0.7">恐惧</text>
+        <text x="100" y="8"   fill="#fbbf24"   font-size="9" font-family="sans-serif" text-anchor="middle" opacity="0.7">中性</text>
+        <text x="170" y="105" fill="#3dd68c"   font-size="9" font-family="sans-serif" text-anchor="end" opacity="0.7">贪婪</text>
+      </svg>
+      <div class="gauge-num" id="fg-num" style="color:#f04438">--</div>
+      <div class="gauge-lbl" id="fg-lbl" style="color:#f04438">--</div>
+    </div>
+  </div>
+
+  <!-- 200 WMA -->
+  <div class="card">
+    <div class="clabel">📈 200周均线 (200 WMA)</div>
+    <div class="cval green" id="wma200">$--</div>
+    <div class="csub" id="wma200-ratio">当前 / 200WMA = --x</div>
+    <div class="chint" id="wma200-hint">--</div>
+  </div>
+
+  <!-- MVRV -->
+  <div class="card">
+    <div class="clabel">🔮 MVRV Ratio</div>
+    <div class="cval" id="mvrv-val">--</div>
+    <div class="csub" id="mvrv-sub">市场价值 / 已实现价值</div>
+    <div class="chint" id="mvrv-hint">--</div>
+  </div>
+
+</div>
+
+<!-- ROW 3: RSI full width -->
+<div class="grid g1">
+  <div class="card">
+    <div class="clabel">📉 日线 RSI (14)</div>
+    <div class="rsi-wrap">
+      <div>
+        <div class="rsi-num-big" id="rsi-val" style="color: var(--muted)">--</div>
+        <div class="csub" id="rsi-sub">--</div>
+      </div>
+      <div class="rsi-bar-area">
+        <div class="rsi-labels">
+          <span>超卖 0</span><span>30</span><span>50</span><span>70</span><span>100 超买</span>
+        </div>
+        <div class="rsi-track">
+          <div class="rsi-zones"></div>
+          <div class="rsi-needle" id="rsi-needle" style="left:50%"></div>
+        </div>
+        <div class="rsi-tag">
+          <span style="color:var(--green)">极度超卖 &lt;30</span>
+          <span>中性 40-60</span>
+          <span style="color:var(--red)">极度超买 &gt;70</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ROW 4: FIB TABLE -->
+<div class="grid g1">
+  <div class="card">
+    <div class="clabel">📐 斐波那契水平 — 区间 $15,500 (2022低) → $126,000 (本轮ATH)</div>
+    <div id="fib-current-price-bar" style="margin-bottom:10px; display:none">
+      <div style="font-size:0.75em; color:var(--muted); margin-bottom:4px;">当前价格在区间中的位置</div>
+      <div style="position:relative; height:8px; background:var(--border); border-radius:4px;">
+        <div id="fib-pos-fill" style="height:100%; background:linear-gradient(90deg,var(--red),var(--orange),var(--green)); border-radius:4px; transition: width 0.8s ease; width:0%"></div>
+        <div id="fib-pos-marker" style="position:absolute; top:-4px; width:3px; height:16px; background:white; border-radius:2px; transform:translateX(-50%); transition: left 0.8s ease; left:0%"></div>
+      </div>
+      <div style="display:flex; justify-content:space-between; font-size:0.68em; color:var(--muted); margin-top:3px;">
+        <span>$15,500</span><span id="fib-current-label">当前 $--</span><span>$126,000</span>
+      </div>
+    </div>
+    <div class="fib-container">
+      <table>
+        <thead>
+          <tr>
+            <th>类型</th>
+            <th>比例</th>
+            <th>关键价格</th>
+            <th>距当前价</th>
+            <th>涨跌幅</th>
+            <th>位置</th>
+          </tr>
+        </thead>
+        <tbody id="fib-tbody">
+          <tr><td colspan="6" style="color:var(--muted); padding:20px; text-align:center">正在计算...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Progress bar -->
+<div class="prog-bar" id="prog-bar" style="width:100%"></div>
+
+<!-- ========== JAVASCRIPT ========== -->
+<script>
+// ============================================================
+// CONSTANTS
+// ============================================================
+const REFRESH_MS     = 90000;
+const FIB_LOW        = 15500;
+const FIB_HIGH       = 126000;
+const FIB_RANGE      = FIB_HIGH - FIB_LOW;
+const GENESIS        = new Date('2009-01-03T00:00:00Z');
+const NEXT_HALVING   = 1050000;
+
+// Fibonacci definitions
+const FIBS = [
+  // Extensions (above high) — price = LOW + ratio * RANGE
+  { type:'ext', ratio:2.618, lbl:'261.8% 扩展', color:'#c084fc' },
+  { type:'ext', ratio:2.0,   lbl:'200.0% 扩展', color:'#a78bfa' },
+  { type:'ext', ratio:1.618, lbl:'161.8% 扩展 (黄金扩展)', color:'#8b5cf6' },
+  { type:'ext', ratio:1.272, lbl:'127.2% 扩展', color:'#7c3aed' },
+  // Retracements (from high downward) — price = HIGH - ratio * RANGE
+  { type:'ret', ratio:0.0,   lbl:'0.0%  (本轮 ATH)', color:'#f04438' },
+  { type:'ret', ratio:0.146, lbl:'14.6% 回调', color:'#fb923c' },
+  { type:'ret', ratio:0.236, lbl:'23.6% 回调', color:'#fbbf24' },
+  { type:'ret', ratio:0.382, lbl:'38.2% 回调', color:'#a3e635' },
+  { type:'ret', ratio:0.5,   lbl:'50.0% 回调', color:'#4ade80' },
+  { type:'ret', ratio:0.618, lbl:'61.8% 回调 ★ 黄金比例', color:'#ffd700' },
+  { type:'ret', ratio:0.786, lbl:'78.6% 回调', color:'#34d399' },
+  { type:'ret', ratio:0.886, lbl:'88.6% 回调', color:'#22d3ee' },
+  { type:'ret', ratio:1.0,   lbl:'100% (周期底 $15,500)', color:'#3dd68c' },
+];
+
+function fibPrice(f) {
+  if (f.type === 'ext') return FIB_LOW + f.ratio * FIB_RANGE;
+  return FIB_HIGH - f.ratio * FIB_RANGE;
+}
+
+// ============================================================
+// MATH HELPERS
+// ============================================================
+function geoMean(arr) {
+  let s = 0;
+  for (const v of arr) s += Math.log(v);
+  return Math.exp(s / arr.length);
+}
+
+function calcRSI(prices, period = 14) {
+  if (prices.length < period + 2) return null;
+  let gains = 0, losses = 0;
+  for (let i = 1; i <= period; i++) {
+    const d = prices[i] - prices[i-1];
+    if (d > 0) gains += d; else losses -= d;
+  }
+  let ag = gains / period, al = losses / period;
+  for (let i = period + 1; i < prices.length; i++) {
+    const d = prices[i] - prices[i-1];
+    ag = (ag * (period-1) + (d > 0 ? d : 0)) / period;
+    al = (al * (period-1) + (d < 0 ? -d : 0)) / period;
+  }
+  if (al === 0) return 100;
+  return 100 - 100 / (1 + ag / al);
+}
+
+function calcAhr999(price, gm200d) {
+  const days = Math.floor((Date.now() - GENESIS) / 86400000);
+  const model = Math.pow(10, 5.84 * Math.log10(days) - 17.01);
+  if (!gm200d || model <= 0) return null;
+  return (price / gm200d) * (price / model);
+}
+
+// ============================================================
+// FORMAT
+// ============================================================
+const fmt  = n => '$' + Math.round(n).toLocaleString('en-US');
+const fmtK = n => n >= 1e3 ? (n/1e3).toFixed(1) + 'K' : Math.round(n).toString();
+const fmtPct = n => (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+
+function fgColor(v) {
+  if (v <= 20) return '#f04438';
+  if (v <= 35) return '#f97316';
+  if (v <= 50) return '#fbbf24';
+  if (v <= 65) return '#86efac';
+  return '#3dd68c';
+}
+function fgLabel(v) {
+  if (v <= 10) return '极度恐惧';
+  if (v <= 25) return '恐惧';
+  if (v <= 40) return '偏向恐惧';
+  if (v <= 55) return '中性';
+  if (v <= 70) return '偏向贪婪';
+  if (v <= 85) return '贪婪';
+  return '极度贪婪';
+}
+
+// ============================================================
+// DOM HELPERS
+// ============================================================
+const el = id => document.getElementById(id);
+function setVal(id, txt, color) {
+  const e = el(id);
+  if (!e) return;
+  e.textContent = txt;
+  if (color) e.style.color = color;
+}
+function setSub(id, txt, color) {
+  const e = el(id);
+  if (!e) return;
+  e.innerHTML = txt;
+  if (color) e.style.color = color;
+}
+function setHint(id, txt, color, borderColor) {
+  const e = el(id);
+  if (!e) return;
+  e.textContent = txt;
+  e.style.display = 'block';
+  if (color) e.style.color = color;
+  if (borderColor) e.style.borderLeftColor = borderColor;
+}
+
+// ============================================================
+// UPDATE FEAR & GREED GAUGE
+// ============================================================
+function updateFGGauge(v) {
+  // Needle: map 0→-90°, 100→+90° around center (100,95)
+  const angle = -90 + (v / 100) * 180;
+  el('g-needle').setAttribute('transform', `rotate(${angle}, 100, 95)`);
+  // Fill arc: total arc length ~267px for 180deg arc
+  const arcLen = 267;
+  const fill = (v / 100) * arcLen;
+  el('gauge-fill').setAttribute('stroke-dasharray', `${fill} ${arcLen}`);
+}
+
+// ============================================================
+// RENDER FIB TABLE
+// ============================================================
+function renderFibTable(price) {
+  const tbody = el('fib-tbody');
+  if (!tbody) return;
+
+  // Update position bar
+  const pct = Math.max(0, Math.min(100, ((price - FIB_LOW) / FIB_RANGE) * 100));
+  el('fib-current-price-bar').style.display = 'block';
+  el('fib-pos-fill').style.width  = pct + '%';
+  el('fib-pos-marker').style.left = pct + '%';
+  el('fib-current-label').textContent = `当前 ${fmt(price)} (${pct.toFixed(1)}%)`;
+
+  // Build sorted level list
+  const levels = FIBS.map(f => ({ ...f, price: fibPrice(f) }))
+                     .sort((a, b) => b.price - a.price);
+
+  // Find bracket
+  let aboveIdx = -1, belowIdx = -1;
+  for (let i = 0; i < levels.length; i++) {
+    if (price >= levels[i].price) { belowIdx = i; break; }
+    aboveIdx = i;
+  }
+
+  let html = '';
+
+  // Insert current price marker row
+  // Find position to insert
+  const insertBefore = belowIdx !== -1 ? belowIdx : levels.length;
+
+  levels.forEach((lv, idx) => {
+    // Insert current price row before the first level BELOW current price
+    if (idx === insertBefore) {
+      html += `
+        <tr class="curr-price-row">
+          <td colspan="2" style="color:var(--blue); font-weight:700; font-size:0.9em;">
+            ▶ 当前价格 ${fmt(price)}
+          </td>
+          <td style="color:var(--blue); font-weight:800; font-size:1.05em;">${fmt(price)}</td>
+          <td>—</td>
+          <td>—</td>
+          <td style="color:var(--blue); font-size:0.75em;">← 当前位置</td>
+        </tr>`;
+    }
+
+    const diff     = price - lv.price;
+    const diffPct  = (diff / lv.price) * 100;
+    const isGolden = lv.ratio === 0.618 && lv.type === 'ret';
+    const isATH    = lv.ratio === 0.0   && lv.type === 'ret';
+    const isBottom = lv.ratio === 1.0   && lv.type === 'ret';
+
+    const diffColor = diff >= 0 ? 'var(--green)' : 'var(--red)';
+    const aboveBelow = diff >= 0 ? '↑ 已上方' : '↓ 待突破';
+    const aboveColor = diff >= 0 ? 'var(--green)' : 'var(--red)';
+
+    const typeSpan = lv.type === 'ext'
+      ? `<span style="color:#a78bfa;font-size:0.75em;background:rgba(167,139,250,0.1);padding:2px 6px;border-radius:4px;">扩展</span>`
+      : `<span style="color:#60a5fa;font-size:0.75em;background:rgba(96,165,250,0.1);padding:2px 6px;border-radius:4px;">回调</span>`;
+
+    const barPct = Math.max(0, Math.min(100, ((lv.price - FIB_LOW) / FIB_RANGE) * 100));
+    const barHtml = `
+      <div class="price-bar-bg" style="width:80px">
+        <div class="price-bar-fill" style="width:${barPct}%;background:${lv.color}"></div>
+      </div>`;
+
+    let rowClass = '';
+    if (isGolden) rowClass = 'fib-zone-highlight';
+
+    const nameTxt = isGolden ? `<b style="color:#ffd700">${lv.lbl}</b>`
+                  : isATH    ? `<b style="color:#f04438">${lv.lbl}</b>`
+                  : isBottom ? `<b style="color:#3dd68c">${lv.lbl}</b>`
+                  : `<span style="color:${lv.color}">${lv.lbl}</span>`;
+
+    html += `
+      <tr class="${rowClass}">
+        <td>${typeSpan}</td>
+        <td style="white-space:nowrap">${nameTxt}</td>
+        <td style="font-weight:700; font-size:1.05em; color:${lv.color}">${fmt(lv.price)}</td>
+        <td style="color:${diffColor}; font-size:0.85em; white-space:nowrap">${diff >= 0 ? '+' : ''}${fmt(diff)}</td>
+        <td style="color:${diffColor}; font-size:0.85em; white-space:nowrap">${fmtPct(diffPct)}</td>
+        <td>${barHtml} <span style="color:${aboveColor};font-size:0.72em;">${aboveBelow}</span></td>
+      </tr>`;
+  });
+
+  // If price above all levels
+  if (insertBefore === levels.length) {
+    html += `
+      <tr class="curr-price-row">
+        <td colspan="2" style="color:var(--blue); font-weight:700;">▶ 当前价格 ${fmt(price)}</td>
+        <td style="color:var(--blue); font-weight:800;">${fmt(price)}</td>
+        <td>—</td><td>—</td>
+        <td style="color:var(--blue);font-size:0.75em;">← 当前位置</td>
+      </tr>`;
+  }
+
+  tbody.innerHTML = html;
+}
+
+// ============================================================
+// FETCH ALL DATA
+// ============================================================
+async function fetchAll() {
+  el('last-update').innerHTML = '<span class="pulse-dot"></span>正在更新...';
+
+  const [btcInfo, fgData, weeklyData, dailyData, blockH, hrData, mvrvData] =
+    await Promise.allSettled([
+      fetch('https://api.coingecko.com/api/v3/coins/bitcoin?localization=false&tickers=false&market_data=true&community_data=false&developer_data=false').then(r=>r.json()),
+      fetch('https://api.alternative.me/fng/?limit=1').then(r=>r.json()),
+      fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1450').then(r=>r.json()),
+      fetch('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=60&interval=daily').then(r=>r.json()),
+      fetch('https://mempool.space/api/blocks/tip/height').then(r=>r.text()).then(t=>parseInt(t.trim())),
+      fetch('https://mempool.space/api/v1/mining/hashrate/1w').then(r=>r.json()),
+      fetch('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics?assets=btc&metrics=CapMVRVCur&page_size=2').then(r=>r.json()),
+    ]);
+
+  let currentPrice = null;
+
+  // ------ BTC Price + ATH + Derived ------
+  if (btcInfo.status === 'fulfilled' && btcInfo.value?.market_data) {
+    const md  = btcInfo.value.market_data;
+    currentPrice = md.current_price.usd;
+    const chg = md.price_change_percentage_24h;
+    const ath = md.ath.usd;
+    const athDate = new Date(md.ath_date.usd);
+    const daysSinceATH = Math.floor((Date.now() - athDate) / 86400000);
+
+    setVal('btc-price', fmt(currentPrice));
+    const cEl = el('btc-chg');
+    cEl.textContent = fmtPct(chg);
+    cEl.className = 'price-change ' + (chg >= 0 ? 'pos' : 'neg');
+
+    setVal('ath-days', daysSinceATH + ' 天');
+    setSub('ath-sub', `ATH: <b style="color:var(--orange)">${fmt(ath)}</b> &nbsp;|&nbsp; ${athDate.toLocaleDateString('zh-CN')} 至今未再创新高`);
+
+    renderFibTable(currentPrice);
+  }
+
+  // ------ ahr999 + RSI (daily data) ------
+  if (dailyData.status === 'fulfilled' && dailyData.value?.prices) {
+    const prices = dailyData.value.prices.map(p => p[1]);
+    const price  = currentPrice || prices[prices.length-1];
+
+    // RSI
+    const rsi = calcRSI(prices.slice(-30));
+    if (rsi !== null) {
+      let rsiColor, rsiText;
+      if      (rsi < 25) { rsiColor = '#3dd68c'; rsiText = '🟢 极度超卖 — 强烈看涨信号'; }
+      else if (rsi < 35) { rsiColor = '#86efac'; rsiText = '🟡 超卖区 — 可能触底反弹'; }
+      else if (rsi < 45) { rsiColor = '#a3e635'; rsiText = '🟡 接近超卖 — 偏弱'; }
+      else if (rsi < 55) { rsiColor = '#8b949e'; rsiText = '⚪ 中性区'; }
+      else if (rsi < 65) { rsiColor = '#fbbf24'; rsiText = '🟡 中性偏强'; }
+      else if (rsi < 75) { rsiColor = '#fb923c'; rsiText = '🟠 接近超买 — 注意'; }
+      else               { rsiColor = '#f04438'; rsiText = '🔴 超买区 — 风险较高'; }
+
+      setVal('rsi-val', rsi.toFixed(1), rsiColor);
+      setSub('rsi-sub', rsiText, rsiColor);
+      el('rsi-needle').style.left = Math.min(98, Math.max(2, rsi)) + '%';
+    }
+
+    // ahr999 needs geo mean (use all available days, ideally 200)
+    const gm = geoMean(prices.slice(-Math.min(200, prices.length)));
+    const ahr = calcAhr999(price, gm);
+    if (ahr !== null) {
+      let aC, aT, aBorder;
+      if      (ahr < 0.45) { aC='#3dd68c'; aT='✅ 极佳定投机会 (<0.45)'; aBorder='#3dd68c'; }
+      else if (ahr < 1.0)  { aC='#60a5fa'; aT='✅ 定投区间 (0.45–1.0)';  aBorder='#60a5fa'; }
+      else if (ahr < 1.2)  { aC='#fbbf24'; aT='⚠️ 偏高，谨慎定投 (1.0–1.2)'; aBorder='#fbbf24'; }
+      else if (ahr < 2.0)  { aC='#fb923c'; aT='⛔ 过热，不建议定投 (>1.2)'; aBorder='#fb923c'; }
+      else                  { aC='#f04438'; aT='🔴 极度过热 — 考虑减仓'; aBorder='#f04438'; }
+      setVal('ahr999-val', ahr.toFixed(3), aC);
+      setSub('ahr999-sub', '', aC);
+      setHint('ahr999-hint', aT, aC, aBorder);
+    }
+  }
+
+  // ------ Fear & Greed ------
+  if (fgData.status === 'fulfilled' && fgData.value?.data?.[0]) {
+    const v  = parseInt(fgData.value.data[0].value);
+    const c  = fgColor(v);
+    setVal('fg-num', v, c);
+    setVal('fg-lbl', fgLabel(v), c);
+    updateFGGauge(v);
+  }
+
+  // ------ 200 WMA (from 1450 days daily → extract weekly closes) ------
+  if (weeklyData.status === 'fulfilled' && weeklyData.value?.prices) {
+    const allPrices = weeklyData.value.prices; // [timestamp, price]
+    // Group by week: take last price per 7-day bucket
+    const weekly = [];
+    for (let i = 6; i < allPrices.length; i += 7) weekly.push(allPrices[i][1]);
+    // Ensure enough data
+    const last200 = weekly.slice(-200);
+    if (last200.length > 0) {
+      const wma = last200.reduce((s,v)=>s+v, 0) / last200.length;
+      const price = currentPrice || 0;
+      const ratio = price > 0 ? price / wma : 0;
+      setVal('wma200', fmt(wma), '#3dd68c');
+      setSub('wma200-ratio', `当前价 / 200WMA = <b>${ratio.toFixed(2)}x</b>`);
+      let wHint, wColor, wBorder;
+      if      (ratio < 0.8)  { wColor='#f04438'; wHint='🔴 低于200WMA — 历史级别底部信号'; wBorder='#f04438'; }
+      else if (ratio < 1.0)  { wColor='#fbbf24'; wHint='⚠️ 接近但低于200WMA — 底部区域'; wBorder='#fbbf24'; }
+      else if (ratio < 1.2)  { wColor='#3dd68c'; wHint='✅ 略高于200WMA — 接近历史底部'; wBorder='#3dd68c'; }
+      else if (ratio < 2.0)  { wColor='#60a5fa'; wHint='📈 正常区间 (1.2x–2.0x)'; wBorder='#60a5fa'; }
+      else if (ratio < 3.5)  { wColor='#fbbf24'; wHint='⚠️ 偏高区间 (2x–3.5x) — 注意风险'; wBorder='#fbbf24'; }
+      else                    { wColor='#f04438'; wHint='🚀 历史顶部区间 (>3.5x)'; wBorder='#f04438'; }
+      setHint('wma200-hint', wHint, wColor, wBorder);
+    }
+  }
+
+  // ------ Block Height & Halving ------
+  if (blockH.status === 'fulfilled' && !isNaN(blockH.value)) {
+    const h = blockH.value;
+    const blocksLeft = NEXT_HALVING - h;
+    const daysLeft   = Math.max(0, Math.round(blocksLeft * 10 / 1440));
+    const eta        = new Date(Date.now() + daysLeft * 86400000);
+    setVal('halving-days', daysLeft > 0 ? daysLeft + ' 天' : '即将减半!', daysLeft < 100 ? '#f04438' : '#f5a623');
+    setSub('halving-sub',
+      `区块 <b>${h.toLocaleString()}</b> / ${NEXT_HALVING.toLocaleString()}<br>` +
+      `还差 ${blocksLeft.toLocaleString()} 块 · 预计 ${eta.toLocaleDateString('zh-CN')}`);
+  }
+
+  // ------ Hashrate ------
+  if (hrData.status === 'fulfilled' && hrData.value?.currentHashrate) {
+    const ehps = (hrData.value.currentHashrate / 1e18).toFixed(1);
+    setVal('hashrate', ehps, '#4da6ff');
+    setSub('hashrate-sub', `EH/s &nbsp;|&nbsp; 实时网络算力`);
+  }
+
+  // ------ MVRV ------
+  if (mvrvData.status === 'fulfilled' && mvrvData.value?.data?.length) {
+    const arr = mvrvData.value.data;
+    const raw = arr[arr.length - 1]?.CapMVRVCur;
+    if (raw) {
+      const m = parseFloat(raw);
+      let mC, mT, mB;
+      if      (m < 1.0)  { mC='#3dd68c'; mT='✅ 极度低估 (<1) — 历史级别抄底区'; mB='#3dd68c'; }
+      else if (m < 1.5)  { mC='#60a5fa'; mT='✅ 偏低 (1–1.5) — 持币/定投区间'; mB='#60a5fa'; }
+      else if (m < 2.5)  { mC='#fbbf24'; mT='⚪ 中性 (1.5–2.5)'; mB='#fbbf24'; }
+      else if (m < 3.5)  { mC='#fb923c'; mT='⚠️ 偏高 (2.5–3.5) — 注意风险'; mB='#fb923c'; }
+      else if (m < 5.0)  { mC='#f04438'; mT='❌ 过热 (3.5–5) — 考虑减仓'; mB='#f04438'; }
+      else               { mC='#f04438'; mT='🔴 极度过热 (>5) — 历史顶部信号'; mB='#f04438'; }
+      setVal('mvrv-val', m.toFixed(3), mC);
+      setHint('mvrv-hint', mT, mC, mB);
+    }
+  } else {
+    // fallback
+    setSub('mvrv-sub', '数据获取中 (CoinMetrics)...', 'var(--muted)');
+  }
+
+  // ------ Last update ------
+  const now = new Date();
+  el('last-update').innerHTML =
+    `<span class="pulse-dot"></span>上次更新: ${now.toLocaleTimeString('zh-CN')}&nbsp;|&nbsp;每 90s 自动刷新`;
+}
+
+// ============================================================
+// PROGRESS BAR + AUTO REFRESH
+// ============================================================
+let _start = 0, _timer = null, _rafId = null;
+
+function animateBar() {
+  const elapsed = Date.now() - _start;
+  const pct = Math.max(0, (1 - elapsed / REFRESH_MS) * 100);
+  el('prog-bar').style.width = pct + '%';
+  if (elapsed < REFRESH_MS) _rafId = requestAnimationFrame(animateBar);
+}
+
+function scheduleRefresh() {
+  if (_timer)  clearTimeout(_timer);
+  if (_rafId) cancelAnimationFrame(_rafId);
+  _start = Date.now();
+  _rafId = requestAnimationFrame(animateBar);
+  _timer = setTimeout(async () => {
+    await fetchAll();
+    scheduleRefresh();
+  }, REFRESH_MS);
+}
+
+// ============================================================
+// INIT
+// ============================================================
+(async () => {
+  renderFibTable(85000); // placeholder
+  await fetchAll();
+  scheduleRefresh();
+})();
+</script>
+</body>
+</html>
